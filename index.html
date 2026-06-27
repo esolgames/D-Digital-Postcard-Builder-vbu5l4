@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Email Scanner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Outfit:wght@400;600;700;800&family=Space+Grotesk:wght@700&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #0b1329; /* deep void navy */
+            color: #f8fafc;
+            touch-action: manipulation;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .font-display {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        .font-cyber {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        .font-mono-code {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* --- Scan Grid Background --- */
+        .scan-grid {
+            background-image: 
+                linear-gradient(rgba(14, 165, 233, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(14, 165, 233, 0.05) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        /* --- Document Viewport (The Email/Notice) --- */
+        .doc-viewport {
+            background-color: #ffffff;
+            color: #1e293b;
+            border-radius: 20px;
+            box-shadow: 0 15px 30px rgba(0,0,0,0.5);
+            border: 4px solid #334155;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .doc-viewport::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 6px;
+            background: linear-gradient(90deg, #38bdf8, #6366f1);
+            z-index: 10;
+        }
+
+        /* Holographic Scanline Overlay */
+        .laser-line {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #38bdf8, transparent);
+            box-shadow: 0 0 12px #38bdf8;
+            opacity: 0;
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        .scanning .laser-line {
+            animation: scanLoop 2.5s ease-in-out infinite;
+            opacity: 0.8;
+        }
+
+        @keyframes scanLoop {
+            0% { top: 0%; }
+            50% { top: 100%; }
+            100% { top: 0%; }
+        }
+
+        /* Highlight matching source sentence on success */
+        .source-highlight {
+            background-color: #fef08a; /* yellow-200 */
+            border-radius: 4px;
+            padding: 0 2px;
+            font-weight: 600;
+            transition: background-color 0.4s ease;
+        }
+
+        /* --- Question Blank Slot --- */
+        .sentence-blank {
+            display: inline-block;
+            min-width: 90px;
+            border-bottom: 3px dashed #64748b;
+            text-align: center;
+            padding: 0 4px;
+            margin: 0 4px;
+            color: transparent;
+            transition: all 0.3s;
+            vertical-align: baseline;
+        }
+
+        .sentence-blank.filled-correct {
+            border-bottom-color: transparent !important;
+            color: #0ea5e9 !important; /* sky-500 */
+            font-weight: 800;
+        }
+
+        /* --- Option Buttons --- */
+        .option-pill {
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            border: 2px solid #334155;
+            color: #f1f5f9;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: transform 0.1s, border-color 0.2s, box-shadow 0.2s, opacity 0.3s;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .option-pill:active {
+            transform: scale(0.95);
+        }
+
+        /* --- Animations & Flying Clones --- */
+        .flying-pill {
+            position: fixed;
+            z-index: 100;
+            background: linear-gradient(135deg, #38bdf8, #0ea5e9);
+            color: white;
+            font-weight: 800;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            box-shadow: 0 10px 20px rgba(56, 189, 248, 0.4);
+            transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+            margin: 0 !important;
+        }
+
+        /* Success Pulse */
+        @keyframes successPop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.15); box-shadow: 0 0 20px rgba(56, 189, 248, 0.5); }
+            100% { transform: scale(1); }
+        }
+        .anim-pop {
+            animation: successPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* Mascot Slide In */
+        .mascot-avatar {
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.4s;
+            transform: translateY(100px);
+            opacity: 0;
+        }
+
+        .mascot-active {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        /* Error Shake */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px) rotate(-1deg); }
+            40% { transform: translateX(8px) rotate(1deg); }
+            60% { transform: translateX(-8px) rotate(-1deg); }
+            80% { transform: translateX(8px) rotate(1deg); }
+        }
+        .shake-error {
+            animation: shake 0.4s ease-in-out;
+            border-color: #ef4444 !important; /* red-500 */
+        }
+
+        /* Spark particles for success burst */
+        .spark {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background-color: #38bdf8;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 50;
+            opacity: 0;
+        }
+
+        @keyframes burst {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+        }
+
+        /* --- Transitions --- */
+        .stage-slide {
+            transition: transform 0.5s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.5s;
+        }
+        .stage-enter { transform: translateX(50px); opacity: 0; }
+        .stage-exit { transform: translateX(-50px); opacity: 0; }
+
+    </style>
+</head>
+<body class="p-0 flex flex-col justify-between scan-grid">
+
+    <!-- Mobile Device Mockup Container -->
+    <div class="w-full h-full sm:h-[90vh] sm:max-w-md mx-auto sm:rounded-[2.5rem] sm:border-[8px] sm:border-slate-800 flex flex-col overflow-hidden bg-slate-950 relative shadow-2xl">
+        
+        <!-- Header HUD -->
+        <header class="bg-slate-900 border-b border-slate-800 px-5 py-4 flex justify-between items-center shrink-0 z-30">
+            <div class="flex items-center gap-2 text-sky-400">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                <h1 class="font-cyber font-bold text-sm tracking-wider uppercase">Email Scanner</h1>
+            </div>
+            <div class="bg-slate-800 border border-slate-700 text-sky-400 text-xs px-3 py-1.5 rounded-full font-mono-code font-bold tracking-wider" id="progress-tracker">
+                CASE 1/6
+            </div>
+        </header>
+
+        <!-- Main Play Area -->
+        <main class="flex-1 w-full p-4 flex flex-col justify-between overflow-y-auto z-10 relative">
+            
+            <!-- Document Viewport (Top half) -->
+            <section class="shrink-0 w-full mb-3" id="doc-section">
+                <div id="doc-viewport" class="doc-viewport p-4 sm:p-5 flex flex-col justify-center h-44 sm:h-48 relative shadow-lg scanning">
+                    <!-- Scanner Laser Overlay -->
+                    <div class="laser-line"></div>
+                    
+                    <div class="flex items-center gap-1.5 border-b border-slate-200 pb-2 mb-2">
+                        <span id="doc-source-tag" class="text-[9px] font-mono-code text-indigo-500 uppercase tracking-widest font-bold">Notice Board</span>
+                    </div>
+
+                    <p id="doc-content" class="text-xs sm:text-sm leading-relaxed text-slate-800 font-medium">
+                        <!-- Paragraph content injected dynamically -->
+                    </p>
+                </div>
+            </section>
+
+            <!-- Verification Statement Card (Middle) -->
+            <section class="flex-1 flex flex-col justify-center items-center my-2 relative">
+                
+                <!-- Mascot Assistant -->
+                <div id="mascot" class="mascot-avatar absolute -top-8 text-4xl pointer-events-none z-20">
+                    🤖👍
+                </div>
+
+                <div id="query-card" class="stage-slide w-full bg-slate-900/60 border border-slate-800 rounded-2xl p-5 text-center shadow-inner relative z-10">
+                    <span class="text-[9px] font-mono-code text-sky-400 uppercase tracking-widest block mb-2">Verification Formula</span>
+                    
+                    <h2 id="query-text" class="text-lg sm:text-xl font-bold text-white leading-relaxed">
+                        <!-- Questions and blank injected here -->
+                    </h2>
+                </div>
+
+                <!-- Particles layer centered over the blank -->
+                <div id="particles-layer" class="absolute inset-0 pointer-events-none z-50"></div>
+            </section>
+
+            <!-- Interactive Option Pill Tray (Bottom) -->
+            <section class="shrink-0 flex flex-col gap-2">
+                <p class="text-center text-[10px] font-bold text-slate-500 uppercase tracking-widest">Select structural value</p>
+                
+                <div id="options-container" class="flex justify-center gap-3 w-full max-w-sm mx-auto">
+                    <!-- Options injected here -->
+                </div>
+            </section>
+
+        </main>
+
+        <!-- Completion Modal -->
+        <div id="end-overlay" class="absolute inset-0 bg-slate-950/95 z-50 hidden flex-col items-center justify-center p-6 backdrop-blur-md text-center">
+            <div class="text-7xl mb-6">🏆🛸</div>
+            <h2 class="font-cyber text-3xl font-bold text-sky-400 mb-2 tracking-widest uppercase">Grid Audited</h2>
+            <p class="text-slate-400 mb-8 text-sm font-medium leading-relaxed max-w-xs">
+                Excellent scanning! You successfully isolated all location keywords, verified prepositions, and parsed the documents.
+            </p>
+            <button onclick="location.reload()" class="w-full max-w-[240px] bg-sky-600 hover:bg-sky-500 text-white font-cyber font-bold py-4 rounded-2xl shadow-[0_0_20px_rgba(56,189,248,0.4)] transition-all active:scale-95 tracking-widest">
+                Re-Scan Database
+            </button>
+        </div>
+
+        <!-- Start Overlay Screen -->
+        <div id="start-overlay" class="absolute inset-0 bg-slate-950/95 z-50 flex flex-col items-center justify-center p-6 backdrop-blur-sm text-center">
+            <div class="text-6xl mb-6">🛰️🔍</div>
+            <h1 class="font-cyber text-3xl font-bold text-sky-400 mb-4 tracking-widest uppercase">The Email Scanner</h1>
+            <p class="text-slate-400 text-sm font-medium leading-relaxed mb-8 max-w-xs">
+                Step into the dispatcher hub. Read the incoming <span class="text-sky-400 font-bold">Email/Notice</span> above. Find the matching location facts and tap the correct option block!
+            </p>
+            <button id="btn-start" class="w-full max-w-[250px] bg-sky-600 hover:bg-sky-500 text-white font-cyber font-bold py-4 rounded-2xl shadow-[0_0_20px_rgba(56,189,248,0.4)] transition-all active:scale-95 text-lg uppercase tracking-widest">
+                Launch Scanner
+            </button>
+        </div>
+
+    </div>
+
+    <!-- --- STREAMING_CHUNK: Setup, Data, & Audio Synthesis --- -->
+    <script>
+        // Reading database payloads mapped directly from image_f23aa8.jpg and image_f23ac7.jpg
+        const libraryText = "Come and visit Riverside Library. The new library opens today. <span id='src-sent-0'>The library is on Main Street.</span> It is across from Riverside Adult School. <span id='src-sent-1'>It is between K and P Supermarket and Rosie's Restaurant.</span> The library is open from 9:00 to 5:00, Monday, Wednesday, and Friday.";
+        const restaurantText = "Come and visit my new restaurant! <span id='src-sent-2'>The restaurant is on Lake Street.</span> It is <span id='src-sent-3'>across from the hospital.</span> <span id='src-sent-4'>It is between the bank and the pharmacy.</span> It is open from 11:00 a.m. to 11:00 p.m., Monday to Saturday. Here is a map.";
+
+        const levels = [
+            // Ming's Email Levels
+            {
+                sourceTag: "Email: Ming's Restaurant",
+                sourceText: restaurantText,
+                question: "Where's the restaurant? On ________ Street.",
+                correct: "Lake",
+                distractors: ["Main", "Front"],
+                highlightNodeId: "src-sent-2",
+                hint: "Scan Ming's email to see which street the restaurant is on."
+            },
+            {
+                sourceTag: "Email: Ming's Restaurant",
+                sourceText: restaurantText,
+                question: "Where's the restaurant? Across from the ________.",
+                correct: "hospital",
+                distractors: ["library", "school"],
+                highlightNodeId: "src-sent-3",
+                hint: "Scan the text for the building across from the restaurant."
+            },
+            {
+                sourceTag: "Email: Ming's Restaurant",
+                sourceText: restaurantText,
+                question: "Where is the restaurant? Between the bank and the ________.",
+                correct: "pharmacy",
+                distractors: ["bakery", "supermarket"],
+                highlightNodeId: "src-sent-4",
+                hint: "Scan the text to find the second landmark beside the bank."
+            },
+            // Library Notice Levels
+            {
+                sourceTag: "Notice: Riverside Library",
+                sourceText: libraryText,
+                question: "Where's the new library? On ________ Street.",
+                correct: "Main",
+                distractors: ["Lake", "First"],
+                highlightNodeId: "src-sent-0",
+                hint: "Scan the library notice to find the street name."
+            },
+            {
+                sourceTag: "Notice: Riverside Library",
+                sourceText: libraryText,
+                question: "The library is between K and P Supermarket and ________.",
+                correct: "Rosie's Restaurant",
+                distractors: ["Pharmacy", "Adult School"],
+                highlightNodeId: "src-sent-1",
+                hint: "Scan the notice to find what is next to the supermarket."
+            }
+        ];
+
+        let currentIndex = 0;
+        let isAnimating = false;
+
+        // DOM Elements
+        const docSourceTag = document.getElementById('doc-source-tag');
+        const docContent = document.getElementById('doc-content');
+        const docViewport = document.getElementById('doc-viewport');
+        const progressTracker = document.getElementById('progress-tracker');
+        
+        const queryCard = document.getElementById('query-card');
+        const queryText = document.getElementById('query-text');
+        const optionsContainer = document.getElementById('options-container');
+        const mascot = document.getElementById('mascot');
+        
+        const startOverlay = document.getElementById('start-overlay');
+        const btnStart = document.getElementById('btn-start');
+        const endOverlay = document.getElementById('end-overlay');
+        const particlesLayer = document.getElementById('particles-layer');
+
+        // Web Audio API
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        // --- Sound Effects Synthesizers ---
+        function playSwooshSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1000, audioCtx.currentTime + 0.15);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.4, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.2);
+        }
+
+        function playCorrectSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.08);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.5, audioCtx.currentTime + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.25);
+        }
+
+        function playErrorSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(90, audioCtx.currentTime + 0.2);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.3, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.2);
+        }
+
+        function playWinArpeggio() {
+            initAudio();
+            const notes = [523.25, 659.25, 783.99, 1046.50]; 
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'triangle';
+                osc.frequency.value = freq;
+                
+                const startTime = audioCtx.currentTime + (i * 0.1);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(0.3, startTime + 0.05);
+                gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.4);
+                
+                osc.start(startTime);
+                osc.stop(startTime + 0.4);
+            });
+        }
+
+        // --- Core Flow Logic ---
+
+        function initGame() {
+            // Shuffle Level Sequence
+            levels.sort(() => Math.random() - 0.5);
+
+            btnStart.addEventListener('click', () => {
+                initAudio();
+                startOverlay.classList.add('hidden');
+                loadLevel(currentIndex);
+            });
+        }
+
+        function loadLevel(index) {
+            if (index >= levels.length) {
+                showEndScreen();
+                return;
+            }
+
+            const data = levels[index];
+            isAnimating = false;
+
+            // HUD & Source Panel Update
+            progressTracker.innerText = `CASE ${index + 1}/${levels.length}`;
+            docSourceTag.innerText = data.sourceTag;
+            docContent.innerHTML = data.sourceText;
+            
+            // Format sentence blank
+            const formattedSentence = data.question.replace('________', '<span id="sentence-blank" class="sentence-blank">________</span>');
+            
+            // Re-render Question
+            queryText.innerHTML = formattedSentence;
+            queryCard.className = "stage-slide w-full bg-slate-900/60 border border-slate-800 rounded-2xl p-5 text-center shadow-inner relative z-10";
+
+            // Reset Mascot State
+            mascot.classList.remove('mascot-active');
+
+            // Trigger document laser scanning look
+            docViewport.classList.add('scanning');
+
+            // Render Options Trays (Shuffled)
+            optionsContainer.innerHTML = '';
+            const allOptions = [data.correct, ...data.distractors].sort(() => Math.random() - 0.5);
+            
+            allOptions.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'option-pill rounded-2xl px-5 py-3 text-sm sm:text-base font-bold font-cyber';
+                btn.innerText = opt;
+                btn.addEventListener('click', (e) => handleOptionTap(e, btn, opt));
+                optionsContainer.appendChild(btn);
+            });
+        }
+
+        function handleOptionTap(e, btnEl, opt) {
+            if (isAnimating) return;
+            initAudio();
+
+            const data = levels[currentIndex];
+
+            if (opt === data.correct) {
+                // CORRECT SELECTION
+                executeSuccessFlight(btnEl, opt);
+            } else {
+                // INCORRECT SELECTION
+                executeErrorShake(btnEl);
+            }
+        }
+
+        function executeSuccessFlight(btnEl, word) {
+            isAnimating = true;
+            playSwooshSound();
+
+            const data = levels[currentIndex];
+
+            // 1. Coordinates alignment
+            const btnRect = btnEl.getBoundingClientRect();
+            const blankEl = document.getElementById('sentence-blank');
+            const blankRect = blankEl.getBoundingClientRect();
+
+            // Hide original option block
+            btnEl.style.opacity = '0';
+            btnEl.style.pointerEvents = 'none';
+
+            // Stop laser scanning
+            docViewport.classList.remove('scanning');
+
+            // 2. Spawn Flying Clone
+            const clone = document.createElement('div');
+            clone.className = 'flying-pill font-cyber';
+            clone.innerText = word;
+            clone.style.left = `${btnRect.left}px`;
+            clone.style.top = `${btnRect.top}px`;
+            clone.style.width = `${btnRect.width}px`;
+            clone.style.height = `${btnRect.height}px`;
+            
+            document.body.appendChild(clone);
+            void clone.offsetWidth; // force reflow
+
+            // Target destination coordinates (Blank position)
+            const targetX = blankRect.left + (blankRect.width/2) - (btnRect.width/2);
+            const targetY = blankRect.top + (blankRect.height/2) - (btnRect.height/2);
+
+            clone.style.transform = `translate(${targetX - btnRect.left}px, ${targetY - btnRect.top}px) scale(0.6)`;
+
+            // On Arrival at Blank
+            setTimeout(() => {
+                clone.remove();
+                
+                // Play correct pop
+                playCorrectSound();
+                
+                // Fill the blank space
+                blankEl.innerText = word.toUpperCase();
+                blankEl.classList.add('filled-correct');
+                queryCard.classList.add('anim-pop');
+
+                // Highlight source context sentence in yellow
+                const srcSentence = document.getElementById(data.highlightNodeId);
+                if (srcSentence) srcSentence.classList.add('source-highlight');
+
+                // Pop up helper mascot
+                mascot.classList.add('mascot-active');
+
+                // Burst particles
+                createParticlesBurst(blankRect);
+
+                // Transition to next level
+                setTimeout(() => {
+                    currentIndex++;
+                    loadLevel(currentIndex);
+                }, 2200); // 2.2s delay to observe solution & highlight
+
+            }, 400); // travel duration
+        }
+
+        function executeErrorShake(btnEl) {
+            playErrorSound();
+            isAnimating = true;
+
+            btnEl.classList.add('shake-error');
+            queryCard.classList.add('shake-error');
+
+            setTimeout(() => {
+                btnEl.classList.remove('shake-error');
+                queryCard.classList.remove('shake-error');
+                isAnimating = false;
+            }, 500);
+        }
+
+        function createParticlesBurst(rect) {
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+
+            for (let i = 0; i < 15; i++) {
+                const spark = document.createElement('div');
+                spark.className = 'spark';
+                spark.style.left = `${cx}px`;
+                spark.style.top = `${cy}px`;
+                
+                const angle = Math.random() * Math.PI * 2;
+                const distance = 40 + Math.random() * 80;
+                const tx = Math.cos(angle) * distance;
+                const ty = Math.sin(angle) * distance;
+                
+                spark.style.setProperty('--tx', `${tx}px`);
+                spark.style.setProperty('--ty', `${ty}px`);
+                
+                spark.style.animation = `burst 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards`;
+                
+                particlesLayer.appendChild(spark);
+                setTimeout(() => spark.remove(), 600);
+            }
+        }
+
+        function showEndScreen() {
+            playWinArpeggio();
+            
+            endOverlay.classList.remove('hidden');
+            endOverlay.classList.add('flex');
+        }
+
+        // Boot
+        window.onload = initGame;
+
+    </script>
+</body>
+</html>
